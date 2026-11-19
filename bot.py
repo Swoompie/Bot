@@ -3942,8 +3942,15 @@ async def pizdec_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ---------------- ЗАПУСК (ВЕБХУК) ----------------
 
 async def main():
-    # Собираем приложение бота
-    app = Application.builder().token(TOKEN).build()
+    app = (
+        Application.builder()
+        .token(TOKEN)
+        .connect_timeout(30.0)
+        .read_timeout(30.0)
+        .write_timeout(30.0)
+        .pool_timeout(30.0)
+        .build()
+    )
     
     # ИСПРАВЛЕНО: Ровный отступ для проверки планировщика
     if app.job_queue is None:
