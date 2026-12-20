@@ -4039,31 +4039,38 @@ async def main():
     if RENDER_URL:
         print("Бот запускается в режиме Webhook на Render...")
         PORT = int(os.getenv("PORT", 10000))
-        
+
         import tornado.web
+        from telegram import Update
+
         class HealthHandler(tornado.web.RequestHandler):
             def get(self):
                 self.write("OK")
             def head(self):
                 self.set_status(200)
 
+        class WebhookHandler(tornado.web.RequestHandler):
+            async def post(self):
+                data = tornado.escape.json_decode(self.request.body)
+                update = Update.de_json(data, app.bot)
+                await app.update_queue.put(update)
+                self.set_status(200)
+
         await app.initialize()
         await app.start()
-        
-        # Сбрасываем старый зависший вебхук при старте
         await app.bot.delete_webhook(drop_pending_updates=False)
-        
-        # Запускаем вебхук + добавляем ответ 200 OK на корень для UptimeRobot
-        await app.updater.start_webhook(
-            listen="0.0.0.0",
-            port=PORT,
-            url_path=TOKEN,
-            webhook_url=f"{RENDER_URL}/{TOKEN}"
-        )
-        # Подцепляем HealthHandler к уже запущенному Tornado-серверу
-        app.updater._httpd.tornado_app.add_handlers(r".*", [(r"/", HealthHandler)])
-        
-        print("Вебхук и Health-check успешно запущены!")
-        
+        await app.bot.set_webhook(url=f"{RENDER_URL}/{TOKEN}")
+
+        web_app = tornado.web.Application([
+            (r"/", HealthHandler),
+            (rf"/{TOKEN}", WebhookHandler),
+        ])
+        web_app.listen(PORT, address="0.0.0.0")
+        print(f"Вебхук и Health-check запущены на порту {PORT}!")
+
         from asyncio import Event
         await Event().wait()
+        
+if __name__ == "__main__":
+    import asyncio
+    asyncio.run(main())
