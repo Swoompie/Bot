@@ -8,6 +8,7 @@ from telegram import Update
 from telegram.ext import Application, CommandHandler, ContextTypes, ConversationHandler, MessageHandler, filters, TypeHandler
 from supabase import create_client, Client
 from io import BytesIO
+import tornado.web
 
 ADMIN_TG_ID = 646119167
 
@@ -4040,14 +4041,19 @@ async def main():
         print("Бот запускается в режиме Webhook на Render...")
         PORT = int(os.getenv("PORT", 10000))
 
-        import tornado.web
-        from telegram import Update
-
         class HealthHandler(tornado.web.RequestHandler):
             def get(self):
                 self.write("OK")
             def head(self):
                 self.set_status(200)
+
+        class WebhookHandler(tornado.web.RequestHandler):
+            async def post(self):
+                data = tornado.escape.json_decode(self.request.body)
+                update = Update.de_json(data, app.bot)
+                await app.update_queue.put(update)
+                self.set_status(200)
+
 
         class WebhookHandler(tornado.web.RequestHandler):
             async def post(self):
