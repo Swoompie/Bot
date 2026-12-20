@@ -4040,31 +4040,30 @@ async def main():
         print("Бот запускается в режиме Webhook на Render...")
         PORT = int(os.getenv("PORT", 10000))
         
-        # ЖЕЛЕЗНЫЙ БЭКЕНД-ФИКС РОМЫ: Инициализируем приложение. 
-        # Метод start() сам правильно и безопасно поднимет JobQueue под капотом!
+        import tornado.web
+        class HealthHandler(tornado.web.RequestHandler):
+            def get(self):
+                self.write("OK")
+            def head(self):
+                self.set_status(200)
+
         await app.initialize()
         await app.start()
         
-        # Запускаем сам вебхук
+        # Сбрасываем старый зависший вебхук при старте
+        await app.bot.delete_webhook(drop_pending_updates=False)
+        
+        # Запускаем вебхук + добавляем ответ 200 OK на корень для UptimeRobot
         await app.updater.start_webhook(
             listen="0.0.0.0",
             port=PORT,
             url_path=TOKEN,
             webhook_url=f"{RENDER_URL}/{TOKEN}"
         )
-        print("Вебхук успешно запущен! Планировщик активен.")
+        # Подцепляем HealthHandler к уже запущенному Tornado-серверу
+        app.updater._httpd.tornado_app.add_handlers(r".*", [(r"/", HealthHandler)])
+        
+        print("Вебхук и Health-check успешно запущены!")
         
         from asyncio import Event
         await Event().wait()
-    else:
-        print("Бот запущен локально в режиме Polling!")
-        await app.initialize()
-        await app.start()
-        await app.updater.start_polling()
-        
-        from asyncio import Event
-        await Event().wait()
-
-if __name__ == "__main__":
-    import asyncio
-    asyncio.run(main())
